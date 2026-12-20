@@ -15,7 +15,8 @@ class SmokeTest {
         NativeLoader.load();
         assertTrue(NativeLoader.isLoaded(), "native load failed: " + NativeLoader.failure());
         assertFalse(NativeLoader.version().isBlank());
-        assertTrue(NativeLoader.libraryPath().endsWith("libferrum_native.so"));
+        assertTrue(NativeLoader.libraryPath().contains("ferrum_native"),
+                "library path was " + NativeLoader.libraryPath());
         assertEquals(NativeLoader.version(), FerrumNative.nativeVersion());
         Vector3f v = new Vector3f(1, 2, 3);
         assertEquals(14.0f, v.distanceSquared(new Vector3f(0, 0, 0)));

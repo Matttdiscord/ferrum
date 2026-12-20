@@ -27,7 +27,7 @@ jobs:
       - name: Upload runtime jar
         uses: actions/upload-artifact@v4
         with:
-          name: ferrum-linux-x86_64
+          name: ferrum-test-linux-x86_64
           path: build/libs/ferrum-*.jar
           if-no-files-found: error
 
@@ -70,10 +70,35 @@ jobs:
       - name: Verify bundled native library
         shell: bash
         run: |
-          jar tf build/libs/ferrum-*.jar | grep "native/${{ matrix.platform }}/"
+          runtime_jar=$(ls build/libs/ferrum-*.jar | grep -v -- '-sources.jar' | head -n 1)
+          jar tf "$runtime_jar" | grep -F "native/${{ matrix.platform }}/"
       - name: Upload runtime jar
         uses: actions/upload-artifact@v4
         with:
           name: ferrum-${{ matrix.platform }}
           path: build/libs/ferrum-*.jar
+          if-no-files-found: error
+
+  release:
+    name: Universal jar
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Merge native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=$(ls artifacts/ferrum-linux-x86_64/ferrum-*.jar | grep -v -- '-sources.jar' | head -n 1)
+          out="artifacts/$(basename "$base")"
+          python3 .github/scripts/merge_natives.py artifacts "$out"
+          echo "artifact=$out" >> "$GITHUB_ENV"
+      - name: Upload universal jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: ferrum-0.0.1-beta
+          path: ${{ env.artifact }}
           if-no-files-found: error
