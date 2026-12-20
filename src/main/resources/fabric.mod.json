@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "ferrum",
+  "version": "${version}",
+  "name": "Ferrum",
+  "description": "Native Rust acceleration for Minecraft, built to complement Sodium.",
+  "authors": [
+    "Matttdiscord"
+  ],
+  "contact": {
+    "homepage": "https://github.com/Matttdiscord/ferrum",
+    "sources": "https://github.com/Matttdiscord/ferrum",
+    "issues": "https://github.com/Matttdiscord/ferrum/issues"
+  },
+  "license": "MIT",
+  "icon": "assets/ferrum/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.ferrum.FerrumClient"
+    ]
+  },
+  "mixins": [
+    "ferrum.mixins.json",
+    "ferrum.sodium.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

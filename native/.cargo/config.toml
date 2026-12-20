@@ -1,0 +1,4 @@
+# Statically link the MSVC C runtime into the Windows cdylib so the extracted
+# ferrum_native.dll does not depend on a separately installed VCRUNTIME140.dll.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.ferrum.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "SectionBuilderMixin",
+    "IndigoTerrainRenderContextMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

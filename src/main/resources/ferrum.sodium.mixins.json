@@ -1,0 +1,19 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.ferrum.mixin.sodium",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "dev.ferrum.mixin.SodiumMixinPlugin",
+  "client": [
+    "LevelColorCacheMixin",
+    "DynamicTopoDataMixin",
+    "SmoothLightPipelineMixin",
+    "LevelBiomeSliceAccessor",
+    "BiasMapAccessor",
+    "ColorSliceAccessor",
+    "ArrayLightDataCacheAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

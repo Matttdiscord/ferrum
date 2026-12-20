@@ -1,0 +1,10 @@
+.gradle/
+build/
+native/target/
+run/
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+logs/

@@ -1,0 +1,215 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'Fabric'
+        url = 'https://maven.fabricmc.net/'
+    }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content {
+            includeGroup 'maven.modrinth'
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    modCompileOnly "maven.modrinth:sodium:${project.sodium_version}"
+    if (!project.hasProperty('ferrumNoSodium')) {
+        modLocalRuntime "maven.modrinth:sodium:${project.sodium_version}"
+    }
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.13.4'
+}
+
+loom {
+    runs {
+        client {
+            vmArg '-Xmx3G'
+        }
+    }
+}
+
+def hostOs = System.getProperty('os.name', '').toLowerCase(Locale.ROOT)
+def hostArch = System.getProperty('os.arch', '').toLowerCase(Locale.ROOT)
+def detectOs = hostOs.contains('win') ? 'windows'
+        : ((hostOs.contains('mac') || hostOs.contains('darwin')) ? 'macos' : 'linux')
+def detectArch = (hostArch == 'amd64' || hostArch == 'x86_64') ? 'x86_64'
+        : ((hostArch == 'aarch64' || hostArch == 'arm64') ? 'aarch64' : hostArch)
+def hostPlatform = "${detectOs}-${detectArch}"
+
+def rustTargets = [
+        'linux-x86_64'   : 'x86_64-unknown-linux-gnu',
+        'linux-aarch64'  : 'aarch64-unknown-linux-gnu',
+        'windows-x86_64' : 'x86_64-pc-windows-msvc',
+        'macos-x86_64'   : 'x86_64-apple-darwin',
+        'macos-aarch64'  : 'aarch64-apple-darwin',
+]
+def nativePlatform = (findProperty('ferrumPlatform') ?: hostPlatform).toString()
+if (!rustTargets.containsKey(nativePlatform)) {
+    throw new GradleException("Unsupported ferrumPlatform '${nativePlatform}'. Expected one of ${rustTargets.keySet()}.")
+}
+def nativeLibName = nativePlatform.startsWith('windows-') ? 'ferrum_native.dll'
+        : (nativePlatform.startsWith('macos-') ? 'libferrum_native.dylib' : 'libferrum_native.so')
+def rustTarget = rustTargets[nativePlatform]
+def crossCompile = rustTarget != null && rustTargets[hostPlatform] != rustTarget
+def cargoTargetArgs = crossCompile ? ['--target', rustTarget] : []
+def rustReleaseDir = crossCompile ? "native/target/${rustTarget}/release" : 'native/target/release'
+
+logger.lifecycle("Ferrum native target: ${nativePlatform} (${rustTarget}${crossCompile ? ', cross-compile' : ''})")
+
+tasks.register('testRust', Exec) {
+    group = 'verification'
+    description = 'Runs the Rust kernel unit tests with cargo.'
+    workingDir = file('native')
+    commandLine 'cargo', 'test'
+    inputs.dir('native/src')
+    inputs.file('native/Cargo.toml')
+    inputs.file('native/.cargo/config.toml')
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    dependsOn 'testRust'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat 'full'
+    }
+}
+
+tasks.register('buildRust', Exec) {
+    group = 'ferrum'
+    description = "Builds the Ferrum native library with cargo (release, ${nativePlatform})."
+    workingDir = file('native')
+    commandLine(['cargo', 'build', '--release'] + cargoTargetArgs)
+    inputs.dir('native/src')
+    inputs.file('native/Cargo.toml')
+    inputs.file('native/.cargo/config.toml')
+    outputs.file("${rustReleaseDir}/${nativeLibName}")
+}
+
+def rustResources = layout.buildDirectory.dir('generated/rust-resources')
+
+tasks.register('copyRustLib', Copy) {
+    group = 'ferrum'
+    dependsOn 'buildRust'
+    from("${rustReleaseDir}/${nativeLibName}")
+    into(rustResources.map { it.dir("native/${nativePlatform}") })
+}
+
+sourceSets.main.resources.srcDir(rustResources)
+tasks.named('processResources') { dependsOn 'copyRustLib' }
+tasks.matching { it.name == 'sourcesJar' }.configureEach {
+    dependsOn 'copyRustLib'
+    exclude 'fabric.mod.json', '*.mixins.json'
+    exclude 'native/**'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+jar {
+    from('LICENSE') {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+}
+
+def requiredJarEntries = [
+        'fabric.mod.json',
+        'ferrum.mixins.json',
+        'ferrum.sodium.mixins.json',
+        "native/${nativePlatform}/${nativeLibName}",
+        'dev/ferrum/FerrumClient.class',
+        'dev/ferrum/nativebridge/FerrumNative.class',
+        'LICENSE_ferrum',
+]
+
+tasks.register('verifyJar') {
+    group = 'verification'
+    description = 'Checks the runtime jar metadata, native library and absence of Sodium classes.'
+    dependsOn 'remapJar'
+    doLast {
+        def jarFile = tasks.named('remapJar').get().archiveFile.get().asFile
+        def names = new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            zip.entries().collect { it.name } as Set
+        }
+        def missing = requiredJarEntries.collect { it.toString() }.findAll { !names.contains(it) }
+        if (!missing.isEmpty()) {
+            throw new GradleException("Runtime jar ${jarFile.name} is missing: ${missing}")
+        }
+        def bundledSodium = names.findAll { it.startsWith('net/caffeinemc/') }
+        if (!bundledSodium.isEmpty()) {
+            throw new GradleException("Runtime jar must not bundle Sodium: ${bundledSodium.take(5)}")
+        }
+        def sourceFiles = names.findAll { it.endsWith('.java') }
+        if (!sourceFiles.isEmpty()) {
+            throw new GradleException("Runtime jar must not contain Java sources: ${sourceFiles.take(5)}")
+        }
+    }
+}
+
+tasks.register('verifySourcesJar') {
+    group = 'verification'
+    description = 'Checks the sources jar has sources but no Fabric mod metadata.'
+    dependsOn 'sourcesJar'
+    doLast {
+        def jarFile = tasks.named('sourcesJar').get().archiveFile.get().asFile
+        def names = new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            zip.entries().collect { it.name } as Set
+        }
+        if (!names.any { it.endsWith('.java') }) {
+            throw new GradleException("Sources jar ${jarFile.name} contains no .java files")
+        }
+        def metadata = names.findAll {
+            it == 'fabric.mod.json' || it.endsWith('.mixins.json')
+        }
+        if (!metadata.isEmpty()) {
+            throw new GradleException("Sources jar must not contain mod metadata: ${metadata}")
+        }
+        def compiled = names.findAll { it.endsWith('.class') }
+        if (!compiled.isEmpty()) {
+            throw new GradleException("Sources jar must not contain compiled classes: ${compiled.take(5)}")
+        }
+        def binaries = names.findAll { it.startsWith('native/') && !it.endsWith('/') }
+        if (!binaries.isEmpty()) {
+            throw new GradleException("Sources jar must not contain native binaries: ${binaries.take(5)}")
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'verifyJar', 'verifySourcesJar'
+}
