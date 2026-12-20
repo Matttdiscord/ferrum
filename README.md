@@ -3,10 +3,7 @@
 </p>
 
 # Ferrum
-
-Ferrum is a client-side Fabric mod for Minecraft 1.21.11 that moves some of
-Sodium's CPU-heavy work to a native Rust library. It is designed as a companion
-to Sodium, not a replacement renderer.
+Ferrum is a Fabric mod that moves Sodium's CPU workload to a native library developed in Rust. It is designed to work alongside Sodium, not to replace its rendering engine.
 
 Current version: `0.0.1-beta`.
 
@@ -32,19 +29,17 @@ It only applies to vanilla's section builder / Fabric Indigo, so it stays idle
 while Sodium is installed. It is off by default.
 
 ## Requirements
-
-- Minecraft `1.21.11`
-- Fabric Loader `0.19.0` or newer
-- Fabric API
-- Java 21 or newer
-- Sodium `0.8.15` for Minecraft `1.21.11` for the companion kernels (optional)
-- Windows, macOS or Linux on x86_64 or aarch64
+- Any compatible Minecraft version.
+- Fabric Loader 0.19.0 or newer.
+- Fabric API.
+- Java 21 or newer.
+- Sodium.
+- Works on Windows, macOS, or Linux (`x86_64` or `aarch64`).
 
 Sodium versions other than `0.8.15` are detected and rejected at runtime;
 Ferrum's Sodium mixins are not applied in that case.
 
 ## In-game menu
-
 Press **F** (rebindable under Controls → Miscellaneous) to open the Ferrum
 menu. It shows the native library state, Sodium compatibility, kernel states,
 counters, and cubic status. The buttons toggle verification mode, toggle the
